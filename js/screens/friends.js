@@ -18,6 +18,7 @@ export function initFriends() {
     const main = h('button', 'fr-main'); main.type = 'button';
     const pic = h('span', 'lb-pic'); pic.innerHTML = icon('user');
     const av = h('span', 'lb-av'); av.append(pic);
+    const dot = h('i', 'fr-dot'); dot.setAttribute('role', 'img'); dot.setAttribute('aria-label', 'Online'); dot.hidden = true; av.append(dot);
     const identity = h('span', 'fr-identity');
     const nm = h('span', 'fr-name', p.name);
     const title = h('small', 'fr-title', 'Rookie');
@@ -26,6 +27,7 @@ export function initFriends() {
     main.append(av, identity);
     main.onclick = () => router.go('profile', { uid: p.uid, name: p.name, lvl: info.get(p.uid)?.level, title: info.get(p.uid)?.title, from: 'friends' });
     row.append(main, actions || h('span'));
+    row.setOnline = (on) => { dot.hidden = !on; row.classList.toggle('online', on); };
     const paint = (i) => {
       if (!i) return;
       if (i.name) nm.textContent = i.name;
@@ -48,11 +50,42 @@ export function initFriends() {
   const textBtn = (label, cls, fn, ok) => { const b = h('button', `btn btn-sm ${cls}`, label); b.type = 'button'; b.onclick = () => act(b, fn, ok); return b; };
   const iconBtn = (name, label, fn, ok) => { const b = h('button', 'icon-btn'); b.type = 'button'; b.setAttribute('aria-label', label); b.innerHTML = icon(name); b.onclick = () => act(b, fn, ok); return b; };
 
+  // who is online right now: a dot on the avatar, and DUEL turns solid for friends who are around (it still works for the rest: they may just be hiding)
+  const rows = new Map();
+  let presenceOff = null, presenceToken = 0;
+  const stopPresence = () => { presenceToken++; if (presenceOff) { presenceOff(); presenceOff = null; } };
+  function paintPresence(map) {
+    rows.forEach((r, uid) => {
+      const on = !!map[uid];
+      r.row.setOnline(on);
+      r.duel.classList.toggle('btn-primary', on); r.duel.classList.toggle('btn-ghost', !on);
+      r.duel.setAttribute('aria-label', `Duel ${r.name}${on ? ' (online)' : ''}`);
+    });
+  }
+  async function watchPresence() {
+    stopPresence();
+    const mine = presenceToken;
+    if (!cloud.user || !rows.size) return;
+    try {
+      const off = await cloud.watchPresence([...rows.keys()], (map) => { if (mine === presenceToken) paintPresence(map); });
+      if (mine !== presenceToken) off(); else presenceOff = off;
+    } catch { /* offline: no dots */ }
+  }
+
   function renderList() {
+    stopPresence(); rows.clear();
     body.textContent = '';
     if (!state.friends.length) { body.append(h('div', 'lb-msg', 'No friends yet. Use ADD to find players.')); return; }
     body.append(h('div', 'section-label', `${state.friends.length} FRIEND${state.friends.length === 1 ? '' : 'S'}`));
-    state.friends.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach((p) => body.append(person(p)));
+    state.friends.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach((p) => {
+      const acts = h('div', 'fr-acts');
+      const duel = h('button', 'btn btn-sm btn-ghost', 'DUEL'); duel.type = 'button'; duel.setAttribute('aria-label', `Duel ${p.name}`);
+      duel.onclick = () => router.go('duelo', { role: 'host', friend: { uid: p.uid, name: p.name } });
+      acts.append(duel);
+      const row = person(p, acts);
+      rows.set(p.uid, { row, duel, name: p.name });
+      body.append(row);
+    });
   }
 
   function renderRequests() {
@@ -134,7 +167,7 @@ export function initFriends() {
     paintTabs();
     if (!cloud.user) { message('Friends need an internet connection. Try again in a moment.'); return; }
     if (!state) { message('Loading…'); return; }
-    if (tab === 'list') renderList(); else if (tab === 'requests') renderRequests(); else renderAdd();
+    if (tab === 'list') { renderList(); watchPresence(); } else { stopPresence(); rows.clear(); if (tab === 'requests') renderRequests(); else renderAdd(); }
   }
 
   async function refresh() {
@@ -150,6 +183,6 @@ export function initFriends() {
 
   return {
     enter(p = {}) { tab = p.tab || 'list'; info.clear(); results = []; state = null; render(); refresh(); },
-    leave() { clearTimeout(searchTimer); token++; },
+    leave() { clearTimeout(searchTimer); token++; stopPresence(); },
   };
 }

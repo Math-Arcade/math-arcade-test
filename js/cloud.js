@@ -6,6 +6,7 @@ import { safePic } from './avatar.js';
 import { cleanPublic } from './public.js';
 import { cleanFrame, cleanCard } from './shop.js';
 import { planWipe, planRename } from './cloudplan.js';
+import { roomSeed, clampTarget, inviteList } from './duelroom.js';
 import { PLATINUM, topCount, isTopPercent } from './achievements.js';
 
 let F = null;
@@ -57,6 +58,8 @@ export const cloud = {
         ]), 15000);
         const app = appM.initializeApp(FIREBASE_CONFIG);
         F = { appM, authM, dbM, app, auth: authM.getAuth(app), db: dbM.getDatabase(app) };
+        F.offset = 0; // server time minus this phone's clock, so both players of a duel agree on "now"
+        dbM.onValue(dbM.ref(F.db, '.info/serverTimeOffset'), (snap) => { F.offset = Number(snap.val()) || 0; });
         authM.onAuthStateChanged(F.auth, async (u) => {
           if (!u) {
             try { await withTimeout(authM.signInAnonymously(F.auth)); }
@@ -318,7 +321,7 @@ export const cloud = {
     } catch (e) { console.warn('Could not restore the guest', e); }
   },
 
-  async signOut() { if (F) await F.authM.signOut(F.auth); },
+  async signOut() { await this.setPresence(false).catch(() => {}); if (F) await F.authM.signOut(F.auth); },
 
   async resetPassword(email) {
     await this.need();
@@ -444,6 +447,122 @@ export const cloud = {
     const me = this._me(); await this.need();
     const snap = await withTimeout(F.dbM.get(F.dbM.ref(F.db, `friends/${me.uid}`)));
     return snap.exists() ? Object.keys(snap.val()) : [];
+  },
+
+
+  // ---- online status ----
+  // presence/<uid> = true while the app is open and the player allows it. The server clears it when the connection drops.
+  // Only that player's friends can read it (see database.rules.json).
+  async setPresence(on) {
+    if (this._presOff) { this._presOff(); this._presOff = null; }
+    if (!on || !this.user) {
+      const r = this._presRef; this._presRef = null;
+      if (r && F) { try { await F.dbM.onDisconnect(r).cancel(); await withTimeout(F.dbM.remove(r)); } catch { /* best effort */ } }
+      return;
+    }
+    await this.need();
+    const { dbM, db } = F, mine = dbM.ref(db, `presence/${this.user.uid}`);
+    this._presRef = mine;
+    this._presOff = dbM.onValue(dbM.ref(db, '.info/connected'), (snap) => {
+      if (snap.val() === true) dbM.onDisconnect(mine).remove().then(() => dbM.set(mine, true)).catch(() => {});
+    });
+  },
+
+  // Calls back with { <uid>: true|false } now and whenever a friend appears or disappears. Resolves to an unsubscribe function.
+  async watchPresence(uids, cb) {
+    this._me(); await this.need();
+    const { dbM, db } = F, state = {}, offs = [];
+    uids.forEach((uid) => {
+      state[uid] = false;
+      offs.push(dbM.onValue(dbM.ref(db, `presence/${uid}`), (snap) => { state[uid] = snap.val() === true; cb({ ...state }); }, () => {}));
+    });
+    cb({ ...state });
+    return () => offs.forEach((f) => f());
+  },
+
+  // ---- online friend duels (see js/duelroom.js and js/engine/duelsync.js) ----
+  serverNow() { return Date.now() + ((F && F.offset) || 0); },
+
+  // Ask a friend to a duel: creates the room and drops an invite in their inbox. Returns the room id.
+  async duelInvite(toUid, toName, target) {
+    const me = this._me(); await this.need();
+    const { dbM, db } = F;
+    const room = dbM.push(dbM.ref(db, 'duelRooms')).key;
+    const ts = dbM.serverTimestamp(), t = clampTarget(target);
+    await withTimeout(dbM.update(dbM.ref(db), {
+      [`duelRooms/${room}`]: { host: me.uid, hostName: cleanName(me.name), guest: toUid, guestName: cleanName(toName), seed: roomSeed(), target: t, status: 'invited', created: ts },
+      [`duelInvites/${toUid}/${me.uid}`]: { name: cleanName(me.name), room, ts, target: t },
+    }));
+    return room;
+  },
+
+  async duelCancel(room, toUid) {
+    const me = this._me(); await this.need();
+    await withTimeout(F.dbM.update(F.dbM.ref(F.db), { [`duelRooms/${room}`]: null, [`duelInvites/${toUid}/${me.uid}`]: null }));
+  },
+
+  // Accepting starts the clock: t0 is the server time of the 3-2-1 countdown that both phones count from.
+  async duelAccept(room, fromUid) {
+    const me = this._me(); await this.need();
+    const ts = F.dbM.serverTimestamp();
+    await withTimeout(F.dbM.update(F.dbM.ref(F.db), {
+      [`duelRooms/${room}/status`]: 'playing', [`duelRooms/${room}/t0`]: ts, [`duelInvites/${me.uid}/${fromUid}`]: null,
+    }));
+  },
+
+  async duelDecline(room, fromUid) {
+    const me = this._me(); await this.need();
+    await withTimeout(F.dbM.update(F.dbM.ref(F.db), { [`duelRooms/${room}/status`]: 'declined', [`duelInvites/${me.uid}/${fromUid}`]: null }));
+  },
+
+  // Remove an invite that can no longer be answered (too old, or the room is gone).
+  async duelClearInvite(fromUid) {
+    const me = this._me(); await this.need();
+    await withTimeout(F.dbM.remove(F.dbM.ref(F.db, `duelInvites/${me.uid}/${fromUid}`)));
+  },
+
+  // Calls back with a list of invites (newest first) now and whenever it changes. Resolves to an unsubscribe function.
+  async watchDuelInvites(cb) {
+    const me = this._me(); await this.need();
+    return F.dbM.onValue(F.dbM.ref(F.db, `duelInvites/${me.uid}`), (snap) => cb(inviteList(snap.exists() ? snap.val() : null)), () => cb([]));
+  },
+
+  // Calls back with the whole room (or null once it is gone) now and on every change.
+  async watchDuelRoom(room, cb) {
+    this._me(); await this.need();
+    return F.dbM.onValue(F.dbM.ref(F.db, `duelRooms/${room}`), (snap) => cb(snap.exists() ? snap.val() : null), () => cb(null));
+  },
+
+  // One answer: problem number n, button i. The server stamps the time, which decides who was first.
+  duelSend(room, n, i) {
+    const me = this._me();
+    return F.dbM.push(F.dbM.ref(F.db, `duelRooms/${room}/ev`), { u: me.uid, n, i, t: F.dbM.serverTimestamp() });
+  },
+
+  // While you are in a room, a dropped connection flags you as "left" for your opponent (and the flag clears when you are back).
+  async duelPresence(room) {
+    const me = this._me(); await this.need();
+    const { dbM, db } = F;
+    const mine = dbM.ref(db, `duelRooms/${room}/left/${me.uid}`);
+    const unsub = dbM.onValue(dbM.ref(db, '.info/connected'), (snap) => {
+      if (snap.val() === true) dbM.onDisconnect(mine).set(true).then(() => dbM.remove(mine)).catch(() => {});
+    });
+    return () => { unsub(); dbM.onDisconnect(mine).cancel().catch(() => {}); };
+  },
+
+  async duelFinish(room, winnerUid) {
+    this._me(); await this.need();
+    await withTimeout(F.dbM.update(F.dbM.ref(F.db), { [`duelRooms/${room}/status`]: 'done', [`duelRooms/${room}/winner`]: winnerUid }));
+  },
+
+  // Leave a room for good. The last player out deletes it.
+  async duelLeave(room) {
+    const me = this._me(); await this.need();
+    const { dbM, db } = F, r = dbM.ref(db, `duelRooms/${room}`);
+    await withTimeout(dbM.set(dbM.ref(db, `duelRooms/${room}/left/${me.uid}`), true));
+    const snap = await withTimeout(dbM.get(r));
+    const v = snap.exists() ? snap.val() : null;
+    if (v && v.left && v.left[v.host] && v.left[v.guest]) await withTimeout(dbM.remove(r));
   },
 
   // Leaderboard limited to you + your friends: one small read per friend.

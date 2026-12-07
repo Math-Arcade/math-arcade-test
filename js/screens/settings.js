@@ -19,7 +19,7 @@ export function initSettings() {
     el.oninput = () => store.set(key, parseFloat(el.value));
     if (preview) el.onchange = () => audio.sfx(preview);
   };
-  bindSwitch('#s-sfx', 'sfx'); bindSwitch('#s-haptics', 'haptics'); bindSwitch('#s-effects', 'effects');
+  bindSwitch('#s-sfx', 'sfx'); bindSwitch('#s-haptics', 'haptics'); bindSwitch('#s-effects', 'effects'); bindSwitch('#s-online', 'showOnline');
   bindRange('#s-sfxvol', 'sfxVol', 'coin'); bindRange('#s-musicvol', 'musicVol');
   $('#s-version').textContent = `v${VERSION}`;
 
@@ -70,6 +70,7 @@ export function initSettings() {
 
   const acct = $('#s-account');
   function renderAccount() {
+    $('#s-online-row').hidden = !cloud.user; // nothing to hide from friends until there is an account
     acct.textContent = '';
     const box = h('div', 'acct');
     if (!cloud.user) {

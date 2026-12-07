@@ -2,7 +2,7 @@ import { app } from './app.js';
 import { store } from './store.js';
 import { audio } from './audio.js';
 import { fx } from './fx.js';
-import { Router } from './router.js';
+import { Router, confirmDialog } from './router.js';
 import { cloud } from './cloud.js';
 import { MODES } from './config.js';
 import { sleep, fillSymbols, utcDay, toast } from './util.js';
@@ -12,10 +12,12 @@ import { createPlatinumWatcher } from './achievementsync.js';
 import { achById } from './achievements.js';
 import { equippedTitleName } from './titles.js';
 import { levelInfo } from './engine/level.js';
+import { isFresh } from './duelroom.js';
 import { initHome } from './screens/home.js';
 import { initModes } from './screens/modes.js';
 import { initGame } from './screens/game.js';
 import { initDuel } from './screens/duel.js';
+import { initDuelOnline } from './screens/duelonline.js';
 import { initLeaderboard } from './screens/leaderboard.js';
 import { initProfile } from './screens/profile.js';
 import { initFriends } from './screens/friends.js';
@@ -112,6 +114,15 @@ function publishSoon(delay = 1500) {
 }
 
 // When a player signs in: merge cloud + local progress, then push the result back.
+// Friends see a green dot while the app is open (and in view) and the player allows it; the server clears it when the connection drops.
+function wirePresence() {
+  const sync = () => cloud.setPresence(!!cloud.user && store.settings.showOnline && !document.hidden).catch(() => {});
+  cloud.onChange(sync);
+  store.on('settings', (k) => { if (k === 'showOnline') sync(); });
+  document.addEventListener('visibilitychange', sync);
+  sync();
+}
+
 function wireCloudSync() {
   store.on('settings', (k) => { if (k === 'avatar') syncPic(); if (k === 'avatar' || k === 'theme') publishSoon(); });
   store.on('profile', () => { publishSoon(4000); syncLevel(); syncFrame(); syncCard(); cloud.title = equippedTitleName(store.profile, store.level.level); if (cloud.user) cloud.updateLeaderboardTitle(cloud.title).catch((e) => console.warn('Title sync failed', e)); platinum.schedule(); });
@@ -151,6 +162,34 @@ function wireCloudSync() {
   });
 }
 
+
+// A friend can challenge you to a duel while you have the app open: their invite pops up on any menu screen (never in the middle of a game).
+function wireDuelInvites() {
+  let unsub = null, pending = null, showing = false;
+  const handled = new Set(); // rooms already accepted, declined or dropped
+  const midGame = () => ['game', 'duel', 'duelo', 'auth'].includes(app.router && app.router.current);
+  async function offer() {
+    if (showing || !pending || !app.router || midGame()) return;
+    const inv = pending; pending = null;
+    if (handled.has(inv.room)) return;
+    handled.add(inv.room);
+    if (!isFresh(inv, cloud.serverNow())) { cloud.duelClearInvite(inv.from).catch(() => {}); return; }
+    showing = true;
+    const r = await confirmDialog({ title: 'DUEL!', text: `${inv.name} challenged you to a duel. First to ${inv.target} points wins.`, ok: 'ACCEPT', cancel: 'DECLINE' });
+    showing = false;
+    if (r.ok) app.router.go('duelo', { role: 'guest', room: inv.room, from: { uid: inv.from, name: inv.name } });
+    else cloud.duelDecline(inv.room, inv.from).catch(() => {});
+  }
+  setInterval(offer, 1200);
+  cloud.onChange((user) => {
+    if (unsub) { unsub(); unsub = null; }
+    pending = null;
+    if (!user) return;
+    cloud.watchDuelInvites((list) => { pending = list.find((i) => !handled.has(i.room)) || null; if (pending) offer(); })
+      .then((u) => { unsub = u; }).catch((e) => console.warn('Duel invites unavailable', e));
+  });
+}
+
 async function boot() {
   Object.assign(app, { store, audio, fx, cloud });
   applySettings();
@@ -166,6 +205,7 @@ async function boot() {
   router.register('modes', initModes());
   router.register('game', initGame());
   router.register('duel', initDuel());
+  router.register('duelo', initDuelOnline());
   router.register('leaderboard', initLeaderboard());
   router.register('profile', initProfile());
   router.register('friends', initFriends());
@@ -188,6 +228,8 @@ async function boot() {
   else if (mode === 'blitz') router.go('game', { kind: 'blitz', mode: store.settings.op });
 
   wireCloudSync();
+  wireDuelInvites();
+  wirePresence();
   store.checkAchievements(); // anything already earned (for example a full shop) unlocks now
   cloud.init();
   registerServiceWorker();

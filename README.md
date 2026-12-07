@@ -83,5 +83,21 @@ npx cap open android      # build the signed AAB in Android Studio
 ```
 Checklist: [ ] fill the placeholders in `privacy.html` and host it (the store listing needs the URL) [ ] Data safety form: email + name collected, deletable in-app [ ] 512px icon is `assets/icons/icon-512.png`; screenshots and feature graphic are in `store/` [ ] confirm you own the rights to `assets/audio/*.mp3` (ambient loops) [ ] bump `VERSION` in `js/config.js` and `service-worker.js` each release.
 
-## Online multiplayer (next step)
-The engine is built for it: problems come from a seeded RNG, so both players only need to share a `seed` and `target`; `DuelEngine.answer(player, index, now)` takes an injectable clock, so a network layer can feed it remote events. Suggested path: Realtime Database room `rooms/<id>` with `{seed, target, players, events}`, Cloud Function to validate answers.
+## Online duels (friends)
+Challenge a friend from **Friends > DUEL**. The friend sees a pop-up on any menu screen (never in the middle of a game), accepts, and both phones count down 3-2-1-GO from the same server time. Rules are the local Duel's: one shared problem, first correct answer scores, a wrong answer costs a point and locks you out for a second, first to the target wins.
+
+How it works (no server code, only the Realtime Database):
+- `duelInvites/<friend>/<you>` is the invite (name, room, time, target); `duelRooms/<room>` holds `{host, guest, names, seed, target, status, created, t0, ev, left}`. Only friends can invite each other, and only the two players can read or write a room (see `database.rules.json`, scenarios in `tests/rules/scenarios.mjs`).
+- Every tap is one small event in `duelRooms/<room>/ev`: `{u, n (problem number), i (button), t (server time)}`. **Both phones replay the whole list, in order of server time, through the same `DuelEngine` on the same seed** (`js/engine/duelsync.js`), so they always agree on who scored. A tap about a problem that is already over is ignored, so when two players tap at nearly the same moment the earlier server time wins. Nothing else has to be kept in step.
+- `js/screens/duelonline.js` draws whatever the replay says; `js/duelroom.js` has the shared constants (invite lifetime 2 min, lock-out 1 s, disconnect grace 10 s).
+- **Rematch:** the result sheet has REMATCH. It sends a fresh invite (new room, new seed) to the same friend. If they asked first the button becomes ACCEPT REMATCH; if both ask at once the player with the smaller id keeps hosting and the other accepts (`keepsHostingRematch`). Leaving withdraws or turns down a pending rematch, and a friend who has left switches the button off.
+- **Online dots:** `presence/<uid>` is `true` while the app is open and in view (it is cleared by `onDisconnect`, when the app goes to the background, and on sign-out). Only that player's friends can read it. The Friends list shows a green dot, and DUEL is solid for friends who are around and quiet for the rest (it still works for them: they may just be hiding). **Settings > Show when I'm online** turns it off; the player still gets duel invites. `privacy.html` says all this.
+- Leaving: the back button asks first and forfeits. A dropped connection flags you as "left" through `onDisconnect`; your opponent sees "lost connection" and you have 10 seconds to come back before you forfeit.
+
+Limits to know about:
+- It is for friends, not ranked play. **Answers are not checked by a server**, so a player who reads the code can work out the answers from the seed. That is fine between friends; ranked or random matchmaking needs a Cloud Function that holds the answers (needs the pay-as-you-go plan).
+- There are no push notifications: your friend has to have the app open to see the invite (it expires after 2 minutes).
+- Rooms are deleted when the second player leaves; a room left behind by a crash stays in the database until someone clears it.
+- Duels do not change Elo or the leaderboard; they count in the "duel games" stat only.
+
+Tests: `tests/duelsync.test.mjs` (replay, races, ordering), the rules scenarios, and `python3 tests/e2e/duel_online.py` (the whole flow against the mocked Firebase, with the other player scripted).

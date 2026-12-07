@@ -18,7 +18,8 @@ const cleanOwner = (o) => (typeof o === 'string' && /^[A-Za-z0-9_-]{1,128}$/.tes
 export const DEFAULT_SETTINGS = {
   theme: 'green', sfx: true, sfxVol: 0.8, music: 'none', musicVol: 0.5, haptics: true,
   // one switch for particles, CRT lines, background grid, motion and on-screen cues (off if the device asks for less motion)
-  effects: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), mute: false, op: 'mix', duelTarget: 10, p1: 'Player 1', p2: 'Player 2',
+  effects: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), mute: false, op: 'mix', duelTarget: 10, showOnline: true, // friends see a green dot while the app is open
+  p1: 'Player 1', p2: 'Player 2',
   avatar: '', localName: '', // profile picture (small data URL) and the offline guest name
 };
 

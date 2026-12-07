@@ -223,7 +223,7 @@ with sync_playwright() as p:
     # ---- store ----
     pg.evaluate("window.__store.update((p) => { p.coinsEarned = 500; p.coinsSpent = 0; p.owned = []; p.frame = null; })"); pg.wait_for_timeout(300)
     pg.locator('#h-store').tap(); pg.wait_for_timeout(700)
-    check(pg.locator('[data-sec=frames] .st-card').count() == 5 and pg.inner_text('#st-coins').strip() == '500', 'store lists 5 frames and shows the coin balance')
+    check(pg.locator('[data-sec=frames] .st-card').count() == 6 and pg.inner_text('#st-coins').strip() == '500', 'store lists 6 frames and shows the coin balance')
     pg.locator('.st-card', has_text='Prismatic').tap(); pg.wait_for_timeout(400)
     check('more coins' in pg.inner_text('#toast'), 'too expensive: tells you how many coins are missing')
     pg.locator('.st-card', has_text='Neon Edge').tap(); pg.wait_for_timeout(400); pg.locator('#dlg-ok').tap(); pg.wait_for_timeout(600)
@@ -235,9 +235,9 @@ with sync_playwright() as p:
     back(pg, 'store'); pg.wait_for_timeout(500)
     # ---- store: profile cards ----
     pg.locator('#h-store').tap(); pg.wait_for_timeout(700)
-    check(pg.locator('.st-tabs').count() == 0 and pg.locator('.st-sec').count() == 2 and 'AVATAR FRAMES' in pg.inner_text('[data-sec=frames] .st-head') and 'PROFILE CARDS' in pg.inner_text('[data-sec=cards] .st-head'), 'the Store is one page with a titled section per kind of item (no tabs)')
+    check(pg.locator('.st-tabs').count() == 0 and pg.locator('.st-sec').count() == 3 and 'AVATAR FRAMES' in pg.inner_text('[data-sec=frames] .st-head') and 'PROFILE CARDS' in pg.inner_text('[data-sec=cards] .st-head') and 'THEMES' in pg.inner_text('[data-sec=themes] .st-head'), 'the Store is one page with a titled section per kind of item (no tabs)')
     pg.evaluate("window.__store.equipFrame('neon')")  # the frame section above took it off
-    check(pg.locator('[data-sec=cards] .st-card').count() == 5 and pg.locator('[data-sec=cards] .lb-row[data-card]').count() == 5 and pg.locator('[data-sec=frames] .st-card').count() == 5, 'frames and cards are on the same page, each card previewed as a Ranks row')
+    check(pg.locator('[data-sec=cards] .st-card').count() == 6 and pg.locator('[data-sec=cards] .lb-row[data-card]').count() == 6 and pg.locator('[data-sec=frames] .st-card').count() == 6, 'frames and cards are on the same page, each card previewed as a Ranks row')
     check('Neon Grid' in pg.inner_text('#store-body') and 'Crystal Prism' in pg.inner_text('#store-body') and 'Prismatic' in pg.inner_text('#store-body'), 'frames and cards each have their own names')
     pg.locator('.st-card', has_text='Crystal Prism').tap(); pg.wait_for_timeout(400)
     check('more coins' in pg.inner_text('#toast') and pg.evaluate("window.__store.profile.card") is None, 'too expensive: tells you how many coins are missing')
@@ -252,7 +252,7 @@ with sync_playwright() as p:
     check(fb(pg, "S.db.leaderboard.mix.u1.card == null"), 'taking the card off clears it from the leaderboard entry')
     pg.locator('.st-card', has_text='Neon Grid').tap(); pg.wait_for_timeout(400)
     check(pg.evaluate("window.__store.profile.card") == 'neongrid', 'tapping an owned card wears it again, no charge')
-    check(pg.locator('.st-card').count() == 10 and pg.locator('.st-card.on').count() == 2, 'a frame and a card can both be worn, both marked on the page')
+    check(pg.locator('.st-card').count() == 17 and pg.locator('.st-card.on').count() == 2, 'a frame and a card can both be worn, both marked on the page')
     pg.wait_for_timeout(4500)
     check(fb(pg, "S.db.publicProfiles.u1.card") == 'neongrid', 'the card is published on the public profile (shown in Friends)')
     back(pg, 'store'); pg.wait_for_timeout(500)

@@ -1,6 +1,8 @@
 const S = (window.__fbmock ||= { users: {}, cur: null, subs: [], db: {}, n: 0 });
 const parts = (p) => p.split('/').filter(Boolean);
-const getAt = (p) => parts(p).reduce((o, k) => (o == null ? undefined : o[k]), S.db);
+const getAt = (p) => (p === '.info/connected' ? true : p === '.info/serverTimeOffset' ? 0 : parts(p).reduce((o, k) => (o == null ? undefined : o[k]), S.db));
+// server values: { '.sv': 'timestamp' } becomes the current time when it is written, like the real database
+const resolve = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v), (k, x) => (x && typeof x === 'object' && x['.sv'] === 'timestamp' ? Date.now() : x)));
 function setAt(p, val) {
   const ks = parts(p);
   if (val === null || val === undefined) { // like the real database: deleting never creates parents, and empty parents disappear
@@ -12,7 +14,7 @@ function setAt(p, val) {
   }
   let o = S.db;
   ks.slice(0, -1).forEach((k) => { o = o[k] ||= {}; });
-  o[ks.at(-1)] = JSON.parse(JSON.stringify(val));
+  o[ks.at(-1)] = resolve(val);
 }
 // Tests can make the database fail on purpose: window.__fbmock.failDb = { ops: ['update'], match: 'regex on the path' }
 const fault = (op, path) => {
@@ -23,8 +25,37 @@ const fault = (op, path) => {
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const snap = (val, key) => ({ key, exists: () => val !== undefined && val !== null, val: () => copy(val),
   forEach(fn) { Object.entries(val || {}).forEach(([k, v]) => fn(snap(v, k))); } });
+// onValue: calls back now and whenever the value at the path changes (asynchronously, like the real SDK's first call)
+const subs = (S.vsubs ||= []);
+const fire = (sub) => {
+  const cur = JSON.stringify(getAt(sub.path) ?? null);
+  if (cur === sub.last) return;
+  sub.last = cur;
+  queueMicrotask(() => { if (sub.live) sub.cb(snap(getAt(sub.path), parts(sub.path).at(-1))); });
+};
+const notify = () => subs.slice().forEach(fire);
+S.write = (path, val) => { setAt(path, val); notify(); }; // tests: "another phone wrote this"
+S.disconnect = () => { (S.disc || []).forEach((d) => setAt(d.path, d.op === 'remove' ? null : d.v)); S.disc = []; notify(); }; // tests: "this phone lost its connection"
 export const getDatabase = () => ({});
 export const ref = (db, path = '') => ({ path });
+export const child = (r, p) => ({ path: (r.path ? r.path + '/' : '') + p });
+export const serverTimestamp = () => ({ '.sv': 'timestamp' });
+export function onValue(r, cb) {
+  const sub = { path: r.path, cb, live: true, last: undefined };
+  subs.push(sub); fire(sub);
+  return () => { sub.live = false; const i = subs.indexOf(sub); if (i >= 0) subs.splice(i, 1); };
+}
+export function onDisconnect(r) {
+  const add = async (op, v) => { (S.disc ||= []).push({ path: r.path, op, v }); };
+  return { set: (v) => add('set', v), update: (v) => add('set', v), remove: () => add('remove'), cancel: async () => { S.disc = (S.disc || []).filter((d) => d.path !== r.path); } };
+}
+export function push(r, v) {
+  const key = '-M' + String(++S.pushN || (S.pushN = 1)).padStart(18, '0');
+  const cr = { path: (r.path ? r.path + '/' : '') + key, key };
+  if (v === undefined) return cr;
+  fault('push', cr.path); setAt(cr.path, v); notify();
+  return Object.assign(Promise.resolve(), cr);
+}
 export const query = (r, ...cons) => ({ path: r.path, cons });
 export const orderByChild = (k) => ({ t: 'o', k });
 export const limitToLast = (n) => ({ t: 'l', n });
@@ -46,13 +77,13 @@ export async function get(r) {
   }
   return snap(val, parts(r.path).at(-1));
 }
-export async function set(r, v) { fault('set', r.path); setAt(r.path, v); }
-export async function update(r, updates) { fault('update', Object.keys(updates).join(' ')); for (const [p, v] of Object.entries(updates)) setAt((r.path ? r.path + '/' : '') + p, v); }
+export async function set(r, v) { fault('set', r.path); setAt(r.path, v); notify(); }
+export async function update(r, updates) { fault('update', Object.keys(updates).join(' ')); for (const [p, v] of Object.entries(updates)) setAt((r.path ? r.path + '/' : '') + p, v); notify(); }
 export async function runTransaction(r, fn) {
   fault('transaction', r.path);
   const cur = getAt(r.path), next = fn(cur === undefined ? null : cur);
   if (next === undefined) return { committed: false };
-  setAt(r.path, next);
+  setAt(r.path, next); notify();
   return { committed: true };
 }
-export async function remove(r) { fault('remove', r.path); setAt(r.path, null); }
+export async function remove(r) { fault('remove', r.path); setAt(r.path, null); notify(); }

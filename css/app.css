@@ -867,9 +867,10 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
 [data-theme="notebook"] .bg-grid, [data-theme="notebook"] .bg-glow { display: none; }
 [data-theme="notebook"] .bg-symbols span { opacity: .13; color: var(--primary); }
 [data-theme="notebook"].crt .pcard::after, [data-theme="notebook"].crt .p-card::after { display: none; } /* no scan lines on paper */
-/* Sketched borders: the real border goes transparent (layout stays the same) and two wobbly crayon strokes are drawn on top by ::before and ::after.
-   Each stroke is pushed around by an SVG turbulence filter (#sk-a / #sk-b in index.html), so the wobble follows the whole edge at any size.
-   The stroke colour is --sk; states (selected, right, wrong...) just change --sk. Visual effects off = no filter, plain clean strokes. */
+/* Sketched borders: the real border goes transparent (layout stays the same) and a crayon stroke is drawn on top by ::before.
+   The stroke is a pre-drawn texture (assets/sketch-frame.png, stretched as a 9-slice mask and filled with --sk), so it costs nothing while the page
+   animates or scrolls (the earlier version ran two live SVG turbulence filters per box, which phones struggled with).
+   The stroke colour is --sk; states (selected, right, wrong...) just change --sk. Browsers without mask-box-image, or Visual effects off, get plain clean strokes. */
 [data-theme="notebook"] {
   --sk: #6B80B3;
   --sk-r1: 5px 11px 6px 12px / 11px 5px 12px 6px; --sk-r2: 12px 6px 11px 5px / 6px 12px 5px 11px;
@@ -881,10 +882,10 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
 [data-theme="notebook"] :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row:not([data-card]), .fr-row:not([data-card]), .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot.on, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::before,
 [data-theme="notebook"] :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row:not([data-card]), .fr-row:not([data-card]), .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot.on, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::after {
   content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; box-sizing: border-box; background: none; animation: none; opacity: 1; transform: none;
-  border: 3px solid var(--sk); border-radius: var(--sk-r1); filter: url(#sk-a);
+  border: 3px solid var(--sk); border-radius: var(--sk-r1);
 }
 [data-theme="notebook"] :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row:not([data-card]), .fr-row:not([data-card]), .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot.on, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::after {
-  inset: 3px; border-width: 2px; border-radius: var(--sk-r2); filter: url(#sk-b); opacity: .6;
+  display: none;
 }
 [data-theme="notebook"] :is(.pcard, .p-card) { --sk: var(--primary); } /* low specificity on purpose, so the .ok / .bad / .half-2 colours below can override it */
 [data-theme="notebook"] :is(.sheet-card, .logo-panel, .st-card.on, .lb-row.me, .ft-row.me, .tt-row.equipped .tt-card, .tt-row.next .tt-card) { --sk: var(--primary); }
@@ -894,8 +895,16 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
 [data-theme="notebook"] :is(.pcard.bad, .p-card.bad, .answer.bad, .btn-danger) { --sk: var(--bad); }
 [data-theme="notebook"] .half-2 .p-card { --sk: var(--warn); }
 [data-theme="notebook"] .tt-row.unlocked .tt-card { --sk: color-mix(in srgb, var(--tier) 70%, #6B80B3); }
-[data-theme="notebook"].no-grid :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row, .fr-row, .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::before,
-[data-theme="notebook"].no-grid :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row, .fr-row, .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::after { filter: none; }
+@supports (-webkit-mask-box-image: none) {
+  [data-theme="notebook"] :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row:not([data-card]), .fr-row:not([data-card]), .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot.on, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::before {
+    border: 0; border-radius: 0; background: var(--sk);
+    -webkit-mask-box-image: url(../assets/sketch-frame.png) 28 / 14px round;
+  }
+  /* the problem box keeps its bolder line */
+  [data-theme="notebook"] :is(.pcard, .p-card)::before { -webkit-mask-box-image: url(../assets/sketch-frame.png) 28 / 21px round; }
+}
+/* Visual effects off = plain strokes */
+[data-theme="notebook"].no-grid :is(.btn, .icon-btn, .cbtn, .tile, .card, .stats-mini div, .lb-row:not([data-card]), .fr-row:not([data-card]), .stat, .panel, .group, .fr-tab, .ft-row, .tt-card, .tt-hero, .coins, .st-card, .ach-card, .ach-slot.on, .answer, .sheet-card, .pcard, .p-card, .logo-panel, #toast)::before { -webkit-mask-box-image: none; background: none; border: 3px solid var(--sk); border-radius: var(--sk-r1); }
 /* inputs cannot have pseudo-elements: they keep a crayon border image */
 [data-theme="notebook"] :is(.field input, .fr-search) { border-image: var(--crayon) 10 / 6px / 1px stretch; border-radius: 6px; }
 [data-theme="notebook"] .btn.primary { color: var(--on-primary); }
@@ -971,23 +980,26 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
   background-size: 340px 340px, 523px 523px, auto, auto, auto, auto;
 }
 [data-theme="space"] .bg-grid {
-  inset: 0; animation: star-twinkle 7s ease-in-out infinite alternate; -webkit-mask-image: none; mask-image: none;
+  inset: auto; left: 0; right: 0; bottom: 0; top: -600px; -webkit-mask-image: none; mask-image: none; will-change: transform, opacity;
+  animation: star-twinkle 7s ease-in-out infinite alternate, star-dust 120s linear infinite;
   background-image:
-    radial-gradient(2px 2px at 53px 104px, rgba(255,255,255,0.91) 60%, transparent 100%),
-    radial-gradient(2px 2px at 549px 103px, rgba(255,200,130,0.92) 60%, transparent 100%),
-    radial-gradient(2px 2px at 72px 212px, rgba(255,255,255,0.83) 60%, transparent 100%),
-    radial-gradient(2px 2px at 258px 355px, rgba(255,200,130,0.89) 60%, transparent 100%),
-    radial-gradient(2px 2px at 118px 499px, rgba(255,255,255,0.9) 60%, transparent 100%),
-    radial-gradient(2px 2px at 319px 87px, rgba(166,243,248,0.82) 60%, transparent 100%),
-    radial-gradient(2px 2px at 350px 271px, rgba(255,255,255,0.97) 60%, transparent 100%),
-    radial-gradient(2px 2px at 165px 528px, rgba(255,255,255,0.84) 60%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 270px 185px, rgba(255,255,255,0.91) 60%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 13px 388px, rgba(166,243,248,0.99) 60%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 442px 46px, rgba(166,243,248,0.86) 60%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 85px 182px, rgba(255,255,255,0.86) 60%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 398px 257px, rgba(166,243,248,0.89) 60%, transparent 100%),
-    radial-gradient(1.5px 1.5px at 313px 415px, rgba(255,255,255,0.94) 60%, transparent 100%);
-  background-size: 607px 607px, 449px 449px; will-change: opacity;
+    radial-gradient(2px 2px at 12px 480px, rgba(255,255,255,0.82) 60%, transparent 100%),
+    radial-gradient(2px 2px at 144px 44px, rgba(255,255,255,0.83) 60%, transparent 100%),
+    radial-gradient(2px 2px at 548px 237px, rgba(166,243,248,0.94) 60%, transparent 100%),
+    radial-gradient(2px 2px at 150px 33px, rgba(166,243,248,0.93) 60%, transparent 100%),
+    radial-gradient(2px 2px at 236px 548px, rgba(255,255,255,0.95) 60%, transparent 100%),
+    radial-gradient(2px 2px at 209px 95px, rgba(255,255,255,0.82) 60%, transparent 100%),
+    radial-gradient(2px 2px at 349px 203px, rgba(255,255,255,0.84) 60%, transparent 100%),
+    radial-gradient(2px 2px at 373px 252px, rgba(166,243,248,0.84) 60%, transparent 100%),
+    radial-gradient(2px 2px at 426px 598px, rgba(255,255,255,0.93) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 52px 184px, rgba(255,255,255,0.81) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 151px 385px, rgba(166,243,248,0.71) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 223px 212px, rgba(166,243,248,0.94) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 198px 338px, rgba(255,255,255,0.89) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 493px 42px, rgba(166,243,248,0.78) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 342px 585px, rgba(166,243,248,0.82) 60%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 218px 97px, rgba(166,243,248,0.94) 60%, transparent 100%);
+  background-size: 600px 600px;
 }
 [data-theme="space"] .bg-glow { background: none; overflow: hidden; }
 /* the planet: a huge dark sphere rising over the bottom edge, lit from behind by a sun (amber rim), with a thin ring crossing it */
@@ -1047,10 +1059,11 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
 
 /* ===== Winter theme (bought in the Store): snowy day, falling snow, pines and a drift on the horizon, snow-capped problem window ===== */
 [data-theme="winter"] #bg { background: linear-gradient(#A8C8E2 0%, #C9DFEF 38%, #EAF3F9 72%, #F8FBFD 100%); }
-/* three layers of snow (the .bg-grid layer), each falling at its own speed; every layer moves by exactly one tile so the loop never jumps */
-[data-theme="winter"] .bg-grid {
-  inset: 0; animation: snow-fall 20s linear infinite; -webkit-mask-image: none; mask-image: none; will-change: background-position;
-  background-image:
+/* Two layers of snow, each its own element that slides down by exactly one tile, so the loop never jumps. They move with transform only (the browser's
+   compositor does that work, nothing is repainted), which is what keeps this smooth on phones. */
+[data-theme="winter"] .bg-grid { inset: 0; background: none; animation: none; -webkit-mask-image: none; mask-image: none; will-change: auto; overflow: hidden; }
+[data-theme="winter"] .bg-grid::before, [data-theme="winter"] .bg-grid::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; will-change: transform; }
+[data-theme="winter"] .bg-grid::before { top: -300px; background-image:
     radial-gradient(1.6px 1.6px at 231px 286px, rgba(255,255,255,0.91) 60%, transparent 100%),
     radial-gradient(1.6px 1.6px at 238px 231px, rgba(255,255,255,0.83) 60%, transparent 100%),
     radial-gradient(1.6px 1.6px at 300px 97px, rgba(255,255,255,0.75) 60%, transparent 100%),
@@ -1068,27 +1081,25 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
     radial-gradient(1.6px 1.6px at 208px 282px, rgba(255,255,255,0.95) 60%, transparent 100%),
     radial-gradient(1.6px 1.6px at 42px 130px, rgba(255,255,255,0.78) 60%, transparent 100%),
     radial-gradient(1.6px 1.6px at 117px 262px, rgba(255,255,255,0.77) 60%, transparent 100%),
-    radial-gradient(1.6px 1.6px at 35px 288px, rgba(255,255,255,0.89) 60%, transparent 100%),
+    radial-gradient(1.6px 1.6px at 35px 288px, rgba(255,255,255,0.89) 60%, transparent 100%);
+  background-size: 300px 300px; animation: snow-fall-a 20s linear infinite; }
+[data-theme="winter"] .bg-grid::after { top: -480px; background-image:
     radial-gradient(2.6px 2.6px at 205px 55px, rgba(255,255,255,0.97) 60%, transparent 100%),
     radial-gradient(2.6px 2.6px at 197px 34px, rgba(255,255,255,0.99) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 350px 0px, rgba(255,255,255,0.84) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 26px 240px, rgba(255,255,255,0.88) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 362px 203px, rgba(255,255,255,0.88) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 289px 322px, rgba(255,255,255,0.84) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 345px 138px, rgba(255,255,255,0.87) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 159px 170px, rgba(255,255,255,0.8) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 209px 388px, rgba(255,255,255,0.98) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 68px 126px, rgba(255,255,255,0.94) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 5px 30px, rgba(255,255,255,0.89) 60%, transparent 100%),
-    radial-gradient(2.6px 2.6px at 249px 90px, rgba(255,255,255,0.94) 60%, transparent 100%),
-    radial-gradient(4.2px 4.2px at 192px 458px, rgba(255,255,255,0.73) 45%, transparent 100%),
-    radial-gradient(4.2px 4.2px at 134px 429px, rgba(255,255,255,0.76) 45%, transparent 100%),
-    radial-gradient(4.2px 4.2px at 119px 404px, rgba(255,255,255,0.71) 45%, transparent 100%),
-    radial-gradient(4.2px 4.2px at 217px 0px, rgba(255,255,255,0.67) 45%, transparent 100%),
-    radial-gradient(4.2px 4.2px at 311px 20px, rgba(255,255,255,0.65) 45%, transparent 100%),
-    radial-gradient(4.2px 4.2px at 403px 590px, rgba(255,255,255,0.63) 45%, transparent 100%);
-  background-size: 300px 300px, 400px 400px, 600px 600px;
-}
+    radial-gradient(2.6px 2.6px at 433px 350px, rgba(255,255,255,0.8) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 107px 474px, rgba(255,255,255,0.98) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 240px 192px, rgba(255,255,255,1.0) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 203px 214px, rgba(255,255,255,0.81) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 322px 101px, rgba(255,255,255,0.96) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 138px 172px, rgba(255,255,255,0.82) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 170px 7px, rgba(255,255,255,0.99) 60%, transparent 100%),
+    radial-gradient(2.6px 2.6px at 388px 472px, rgba(255,255,255,0.82) 60%, transparent 100%),
+    radial-gradient(4.2px 4.2px at 126px 361px, rgba(255,255,255,0.63) 45%, transparent 100%),
+    radial-gradient(4.2px 4.2px at 30px 238px, rgba(255,255,255,0.8) 45%, transparent 100%),
+    radial-gradient(4.2px 4.2px at 90px 349px, rgba(255,255,255,0.74) 45%, transparent 100%),
+    radial-gradient(4.2px 4.2px at 229px 260px, rgba(255,255,255,0.65) 45%, transparent 100%),
+    radial-gradient(4.2px 4.2px at 374px 393px, rgba(255,255,255,0.63) 45%, transparent 100%);
+  background-size: 480px 480px; animation: snow-fall-b 20s linear infinite; }
 [data-theme="winter"] .bg-glow { background: none; overflow: hidden; }
 [data-theme="winter"] .bg-glow::before {
   content: ''; position: absolute; left: 0; right: 0; bottom: 18px; height: 110px;
@@ -1099,7 +1110,8 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
   background: linear-gradient(#FFFFFF, #EAF3F9); box-shadow: 0 -3px 14px rgba(110, 150, 185, .28);
 }
 [data-theme="winter"] .bg-symbols span { opacity: .12; color: var(--primary-2); }
-@keyframes snow-fall { to { background-position: 0 300px, 0 400px, 0 600px; } }
+@keyframes snow-fall-a { to { transform: translateY(300px); } }
+@keyframes snow-fall-b { to { transform: translateY(480px); } }
 
 /* Problem window: an icy pane with a cap of snow along its top edge. The right/wrong colours still come from the shared .ok / .bad rules. */
 [data-theme="winter"] :is(.pcard, .p-card) { background: linear-gradient(180deg, #CFE2F1, #F2F8FC 55%, #FFFFFF); }
@@ -1112,7 +1124,7 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
   filter: drop-shadow(0 2px 0 rgba(130, 170, 200, .55));
 }
 [data-theme="winter"] .btn-primary { background: linear-gradient(180deg, #2E93BF, var(--primary)); }
-[data-theme="winter"] :is(.tile, .card, .group, .panel, .stat, .st-card) { background: rgba(255, 255, 255, .88); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+[data-theme="winter"] :is(.tile, .card, .group, .panel, .stat, .st-card) { background: rgba(255, 255, 255, .92); }
 [data-theme="winter"] .logo-panel { background: #FFFFFF; box-shadow: 7px 7px 0 var(--shade), -7px -7px 0 var(--shade), 0 0 34px var(--glow); }
 [data-theme="winter"] .logo-a { color: var(--primary-2); }
 [data-theme="winter"] .btn-daily .ico-l { color: var(--berry); }
@@ -1171,11 +1183,13 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
     radial-gradient(circle, rgba(255, 255, 255, .75) 5px, transparent 6px) 0 0 / 46px 46px,
     linear-gradient(#FFD3E5 0%, #FFE6F0 40%, #FFF3EC 100%);
 }
-[data-theme="candy"] .bg-grid {
-  inset: 0; animation: sprinkle-fall 60s linear infinite; -webkit-mask-image: none; mask-image: none; will-change: background-position;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' opacity='1.0'%3E%3Crect x='318' y='135' width='16' height='6' rx='3' fill='%234DA3FF' transform='rotate(91 326 138)'/%3E%3Crect x='333' y='276' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(7 341 279)'/%3E%3Crect x='127' y='337' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(13 135 340)'/%3E%3Crect x='57' y='195' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(120 65 198)'/%3E%3Crect x='194' y='283' width='16' height='6' rx='3' fill='%23FF8A5C' transform='rotate(26 202 286)'/%3E%3Crect x='127' y='11' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(55 135 14)'/%3E%3Crect x='143' y='98' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(99 151 101)'/%3E%3Crect x='36' y='76' width='16' height='6' rx='3' fill='%23FF8A5C' transform='rotate(158 44 79)'/%3E%3Crect x='227' y='69' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(33 235 72)'/%3E%3Crect x='2' y='112' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(55 10 115)'/%3E%3Crect x='85' y='153' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(80 93 156)'/%3E%3Crect x='276' y='325' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(52 284 328)'/%3E%3Crect x='100' y='201' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(76 108 204)'/%3E%3Crect x='184' y='217' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(42 192 220)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520' opacity='1.0'%3E%3Crect x='135' y='38' width='16' height='6' rx='3' fill='%23FFC02E' transform='rotate(84 143 41)'/%3E%3Crect x='418' y='313' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(150 426 316)'/%3E%3Crect x='305' y='352' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(86 313 355)'/%3E%3Crect x='158' y='186' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(78 166 189)'/%3E%3Crect x='356' y='166' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(47 364 169)'/%3E%3Crect x='241' y='365' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(45 249 368)'/%3E%3Crect x='131' y='504' width='16' height='6' rx='3' fill='%234DA3FF' transform='rotate(5 139 507)'/%3E%3Crect x='183' y='437' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(103 191 440)'/%3E%3Crect x='281' y='408' width='16' height='6' rx='3' fill='%23FFC02E' transform='rotate(107 289 411)'/%3E%3C/svg%3E"); background-size: 360px 360px, 520px 520px;
-}
-@keyframes sprinkle-fall { to { background-position: 0 360px, 0 520px; } }
+[data-theme="candy"] .bg-grid { inset: 0; background: none; animation: none; -webkit-mask-image: none; mask-image: none; will-change: auto; overflow: hidden; }
+/* two layers of sprinkles on transform (compositor-only), each sliding down by exactly one tile */
+[data-theme="candy"] .bg-grid::before, [data-theme="candy"] .bg-grid::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; will-change: transform; }
+[data-theme="candy"] .bg-grid::before { top: -360px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' opacity='1.0'%3E%3Crect x='318' y='135' width='16' height='6' rx='3' fill='%234DA3FF' transform='rotate(91 326 138)'/%3E%3Crect x='333' y='276' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(7 341 279)'/%3E%3Crect x='127' y='337' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(13 135 340)'/%3E%3Crect x='57' y='195' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(120 65 198)'/%3E%3Crect x='194' y='283' width='16' height='6' rx='3' fill='%23FF8A5C' transform='rotate(26 202 286)'/%3E%3Crect x='127' y='11' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(55 135 14)'/%3E%3Crect x='143' y='98' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(99 151 101)'/%3E%3Crect x='36' y='76' width='16' height='6' rx='3' fill='%23FF8A5C' transform='rotate(158 44 79)'/%3E%3Crect x='227' y='69' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(33 235 72)'/%3E%3Crect x='2' y='112' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(55 10 115)'/%3E%3Crect x='85' y='153' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(80 93 156)'/%3E%3Crect x='276' y='325' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(52 284 328)'/%3E%3Crect x='100' y='201' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(76 108 204)'/%3E%3Crect x='184' y='217' width='16' height='6' rx='3' fill='%232CBFA6' transform='rotate(42 192 220)'/%3E%3C/svg%3E"); background-size: 360px 360px; animation: sprinkle-fall-a 60s linear infinite; }
+[data-theme="candy"] .bg-grid::after { top: -520px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520' opacity='1.0'%3E%3Crect x='135' y='38' width='16' height='6' rx='3' fill='%23FFC02E' transform='rotate(84 143 41)'/%3E%3Crect x='418' y='313' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(150 426 316)'/%3E%3Crect x='305' y='352' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(86 313 355)'/%3E%3Crect x='158' y='186' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(78 166 189)'/%3E%3Crect x='356' y='166' width='16' height='6' rx='3' fill='%238E6BE8' transform='rotate(47 364 169)'/%3E%3Crect x='241' y='365' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(45 249 368)'/%3E%3Crect x='131' y='504' width='16' height='6' rx='3' fill='%234DA3FF' transform='rotate(5 139 507)'/%3E%3Crect x='183' y='437' width='16' height='6' rx='3' fill='%23FF5C9A' transform='rotate(103 191 440)'/%3E%3Crect x='281' y='408' width='16' height='6' rx='3' fill='%23FFC02E' transform='rotate(107 289 411)'/%3E%3C/svg%3E"); background-size: 520px 520px; animation: sprinkle-fall-b 60s linear infinite; }
+@keyframes sprinkle-fall-a { to { transform: translateY(360px); } }
+@keyframes sprinkle-fall-b { to { transform: translateY(520px); } }
 [data-theme="candy"] .bg-glow { background: none; overflow: hidden; }
 [data-theme="candy"] .bg-glow::before {
   content: ''; position: absolute; left: 0; right: 0; top: 0; height: 48px;
@@ -1284,6 +1298,37 @@ button.card:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--line)
 /* Gothic: inputs get a clear edge on the black background */
 [data-theme="gothic"] :is(input, select, textarea) { border-color: #7A7A7A; background: #0E0E0E; }
 [data-theme="gothic"] :is(input, select, textarea):focus { border-color: var(--primary-2); outline-color: var(--primary-2); }
-/* Notebook: pixel icons become marker blobs (not the red-pen check/cross, which are drawn separately) */
-[data-theme="notebook"] .ico { filter: url(#sk-ico); }
-[data-theme="notebook"] :is(.verdict .ico, .answer .mark) { filter: none; }
+
+/* ===== Space: more motion (transitions pass) ===== */
+@property --br { syntax: '<color>'; inherits: false; initial-value: #4FE3F0; }
+/* HUD frame: brackets and glow now fade between cyan / green / red together with the border instead of snapping, and lock on when a new question appears */
+[data-theme="space"] :is(.pcard, .p-card) { transition: border-color .15s, box-shadow .2s, --br .15s; }
+[data-theme="space"] :is(.pcard, .p-card).swap::before { animation: hud-lock .32s ease-out; }
+@keyframes hud-lock { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: scale(1); } }
+/* the twinkling star layer above also drifts down slowly (transform only) */
+@keyframes star-dust { to { transform: translateY(600px); } }
+/* a shooting star crosses the sky every so often (idle most of the time, so it costs nothing in between) */
+[data-theme="space"] #bg::after { content: ''; position: absolute; top: 9%; left: 78%; width: 120px; height: 2px; border-radius: 2px; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(166, 243, 248, .5) 55%, #fff); box-shadow: 0 0 8px rgba(166, 243, 248, .7);
+  transform: translate3d(0, 0, 0) rotate(148deg); animation: shooting-star 12s ease-in infinite 3s; will-change: transform, opacity; }
+@keyframes shooting-star {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(148deg); }
+  1.5% { opacity: 1; }
+  7% { opacity: 0; transform: translate3d(-340px, 214px, 0) rotate(148deg); }
+  100% { opacity: 0; transform: translate3d(-340px, 214px, 0) rotate(148deg); } }
+.no-grid[data-theme="space"] #bg::after { display: none; }
+/* the planet's glow breathes slowly */
+[data-theme="space"] .bg-glow::before { animation: planet-breathe 9s ease-in-out infinite alternate; }
+[data-theme="space"] .bg-glow::after { animation: planet-breathe 7s ease-in-out infinite alternate-reverse; }
+@keyframes planet-breathe { from { opacity: .78; } to { opacity: 1; } }
+
+/* ===== Online duel (js/screens/duelonline.js): reuses the game screen's card, answers and countdown ===== */
+.duelo .tug { margin-top: .5rem; }
+.do-names { display: flex; justify-content: space-between; font-family: var(--font-px); font-size: .62rem; letter-spacing: .08em; margin-top: .35rem; }
+.do-names span:first-child { color: var(--primary-2); }
+.do-names span:last-child { color: var(--warn); }
+.duelo .countdown:not([hidden]) { display: grid; }
+
+/* online status on the Friends list */
+.fr-dot { position: absolute; right: -.15rem; bottom: -.15rem; width: .85rem; height: .85rem; border-radius: 50%; background: var(--good); border: 2px solid var(--bg-2); box-shadow: 0 0 6px var(--good); }
+.fr-dot[hidden] { display: none; }

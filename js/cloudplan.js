@@ -8,7 +8,7 @@ const keys = (o) => (Array.isArray(o) ? o : o && typeof o === 'object' ? Object.
 
 // Remove everything online that belongs to `uid`, including the other side of each friendship and request.
 export function planWipe(uid, { friends, incoming, sent, daily, claims = [] } = {}) {
-  const u = { [`users/${uid}`]: null, [`publicProfiles/${uid}`]: null };
+  const u = { [`users/${uid}`]: null, [`publicProfiles/${uid}`]: null, [`presence/${uid}`]: null };
   MODES.forEach((m) => { u[`leaderboard/${m}/${uid}`] = null; });
   keys(friends).forEach((x) => { u[`friends/${uid}/${x}`] = null; u[`friends/${x}/${uid}`] = null; });
   keys(incoming).forEach((x) => { u[`friendRequests/${uid}/${x}`] = null; u[`friendSent/${x}/${uid}`] = null; });
